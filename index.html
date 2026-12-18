@@ -38,7 +38,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import{getFirestore,collection,doc,setDoc,getDoc,onSnapshot,query,orderBy,limit,writeBatch}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import{getFirestore,collection,doc,setDoc,getDoc,onSnapshot,query,orderBy,limit,writeBatch,where,getDocs}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const $=s=>document.querySelector(s),fmt=n=>Math.round(+n||0).toLocaleString('id-ID'),fk=n=>(+n||0).toLocaleString('id-ID',{maximumFractionDigits:1});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KAT={primer:'Primer (tetap)',sekunder:'Sekunder (mobile)',other:'Other Fuel'};
@@ -81,15 +81,47 @@ function input(){const d=S.draft,ts=S.tanks.filter(t=>t.aktif!==false&&t.kat!='o
  <button class="btn s" id="add">+ Tambah baris</button>
  <div class="msg ${Math.abs(tot-sl)>1&&sl?'w':''}" style="margin-top:12px">Totalisator: <b>${fk(tot)} L</b> · Jumlah transaksi: <b>${fk(sl)} L</b> · Selisih: <b>${fk(tot-sl)} L</b></div>
  <button class="btn" id="save">Simpan data shift</button></div>`}
-function log(){const rows=[...S.entries].sort((a,b)=>(b.tgl+b.shift).localeCompare(a.tgl+a.shift)).slice(0,200);
- return `<div class="card"><h2>Riwayat input terbaru</h2><div class="tw"><table><tr><th>Tanggal</th><th>Shift</th><th>Tanki</th><th>BBM</th><th class="n">Awal</th><th class="n">Akhir</th><th class="n">Liter</th><th>Yonyou / MT</th><th>Fuelman</th></tr>
- ${rows.map(e=>`<tr><td>${e.tgl}</td><td>${e.shift}</td><td><b>${esc(e.tank)}</b></td><td><span class="tag">${esc(e.bbm)}</span></td><td class="n">${fk(e.awal)}</td><td class="n">${fk(e.akhir)}</td><td class="n">${fk(e.liter)}</td><td>${(e.lines||[]).map(l=>esc(l.yy||l.mt)).join(', ')}</td><td>${esc(e.fm||'')}</td></tr>`).join('')||'<tr><td colspan="9" class="mu">Belum ada input.</td></tr>'}</table></div></div>`}
-function master(){return `<div class="card"><h2>Master tanki</h2><button class="btn s" onclick="importSeed()" style="float:right">Impor data awal</button><p class="mu">Ubah jenis BBM tanki di sini (mis. B50 → B100). Input baru memakai pengaturan ini; data lama tidak berubah.</p><div class="tw"><table><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th class="n">Kapasitas (KL)</th><th>BBM</th><th>Aktif</th></tr>
+const HF=S.hf={kat:'primer',m:'',tank:'',q:'',rows:[],loading:false,loaded:false,err:''};
+const OT=['ST003G','CF002G','BT005G','BT009G','ST002G','LAINNYA'];
+function log(){const months=[...new Set(['2026-12',...Object.values(S.hist).flatMap(h=>Object.values(h).flatMap(x=>Object.keys(x)))])].sort().reverse();
+ if(!HF.m)HF.m=months.includes(S.month)?S.month:months[0];
+ const tk=HF.kat=='other'?OT:S.tanks.filter(t=>t.kat==HF.kat).map(t=>t.id).sort();
+ return `<div class="card"><h2>Riwayat transaksi</h2><div class="f"><div><label>Kategori</label><select id="hk">${Object.entries(KAT).map(([k,l])=>`<option value="${k}" ${k==HF.kat?'selected':''}>${l}</option>`).join('')}</select></div>
+ <div><label>Bulan</label><select id="hm"><option value="">Semua bulan</option>${months.map(m=>`<option ${m==HF.m?'selected':''}>${m}</option>`).join('')}</select></div>
+ <div><label>Tanki</label><select id="ht"><option value="">Semua tanki</option>${tk.map(t=>`<option ${t==HF.tank?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+ <div><label>Cari unit / penerima / No Yonyou / MT / divisi</label><input id="hq" value="${esc(HF.q)}" placeholder="mis. LV 09, IA.2026.01, LC"></div></div>
+ <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="hgo">Tampilkan</button><button class="btn s" id="hcsv">Unduh CSV</button><span class="mu" id="hinfo"></span></div></div>
+ <div class="card"><div class="tw" id="htbl"></div></div>`}
+function histRows(){const r=[];
+ HF.rows.forEach(d=>d.rows.forEach(x=>{const a=x.split('|');r.push({tgl:d.m+'-'+a[0],jam:a[1],tank:d.tank,unit:a[2],hm:a[3],i:+a[4]||0,o:+a[5]||0,div:a[6],pen:a[7],no:a[8],jenis:a[9]||'',cat:a[10]||'',bbm:d.kat=='other'?(a[9]||''):d.bbm})}));
+ S.entries.filter(e=>e.kat==HF.kat&&(!HF.m||e.tgl.startsWith(HF.m))&&(!HF.tank||e.tank==HF.tank)).forEach(e=>(e.lines||[]).forEach(l=>r.push({tgl:e.tgl,jam:'Shift '+e.shift,tank:e.tank,unit:l.unit,hm:'',i:0,o:l.liter,div:'',pen:e.fm,no:l.yy||l.mt,jenis:'Input app',cat:'',bbm:e.bbm})));
+ const q=HF.q.trim().toLowerCase();
+ return r.filter(x=>!q||[x.unit,x.pen,x.no,x.div,x.tank,x.cat].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.tgl+b.jam).localeCompare(a.tgl+a.jam))}
+function histTable(){const el=$('#htbl');if(!el)return;if(HF.loading){el.innerHTML='<p class="mu">Memuat data…</p>';return}
+ if(HF.err){el.innerHTML='<div class="msg e">'+esc(HF.err)+'</div>';return}
+ const r=histRows(),sh=r.slice(0,500),ti=r.reduce((s,x)=>s+x.i,0),to=r.reduce((s,x)=>s+x.o,0);
+ $('#hinfo').textContent=HF.loaded?`${fmt(r.length)} transaksi · IN ${fmt(ti)} L · OUT ${fmt(to)} L`+(r.length>500?' · tabel menampilkan 500 teratas (CSV berisi semua)':''):'';
+ el.innerHTML=`<table><tr><th>Tanggal</th><th>Jam</th><th>Tanki</th><th>Unit</th><th>HM</th><th class="n">IN (L)</th><th class="n">OUT (L)</th><th>Divisi</th><th>Penerima</th><th>No Yonyou / MT</th><th>Jenis</th></tr>`+(sh.map(x=>`<tr><td>${x.tgl}</td><td>${esc(x.jam)}</td><td><b>${esc(x.tank)}</b></td><td>${esc(x.unit)}</td><td>${esc(x.hm)}</td><td class="n">${x.i?fmt(x.i):''}</td><td class="n">${x.o?fmt(x.o):''}</td><td>${esc(x.div)}</td><td>${esc(x.pen)}</td><td>${esc(x.no)}</td><td>${esc(x.jenis)}</td></tr>`).join('')||'<tr><td colspan="11" class="mu">Tidak ada data. Klik Tampilkan, atau data historis belum diimpor.</td></tr>')+'</table>'}
+async function loadHist(){HF.loading=true;HF.err='';histTable();
+ try{const c=[where('kat','==',HF.kat)];if(HF.m)c.push(where('m','==',HF.m));if(HF.tank)c.push(where('tank','==',HF.tank));
+  if(!HF.m&&!HF.tank)throw new Error('Pilih bulan atau tanki dulu agar data tidak terlalu besar.');
+  const sn=await getDocs(query(collection(fs,'tx'),...c));HF.rows=sn.docs.map(d=>d.data());HF.loaded=true}catch(e){HF.err=e.code=='permission-denied'?'Tidak punya izin membaca riwayat (cek Firestore Rules).':e.message;HF.rows=[]}
+ HF.loading=false;histTable()}
+function csv(){const r=histRows(),h=['Tanggal','Jam','Tanki','Unit','HM','IN (L)','OUT (L)','Divisi','Penerima','No Yonyou/MT','Jenis','Catatan'],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const t='\ufeff'+[h.map(q).join(',')].concat(r.map(x=>[x.tgl,x.jam,x.tank,x.unit,x.hm,x.i||'',x.o||'',x.div,x.pen,x.no,x.jenis,x.cat].map(q).join(','))).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download=`riwayat_${HF.kat}_${HF.m||'semua'}${HF.tank?'_'+HF.tank:''}.csv`;a.click()}
+async function importTx(k){if(!confirm('Impor semua transaksi '+KAT[k]+'? Data dengan ID sama akan ditimpa.'))return;
+ try{const d=Object.entries(await (await fetch('tx_'+k+'.json')).json());for(let i=0;i<d.length;i+=20){const b=writeBatch(fs);d.slice(i,i+20).forEach(([id,v])=>b.set(doc(fs,'tx',id),v));await b.commit();S.msg=['',`Mengimpor ${KAT[k]}: ${Math.min(i+20,d.length)} / ${d.length} dokumen…`];render()}
+  S.msg=['',`Selesai: ${d.length} dokumen ${KAT[k]} terimpor.`]}catch(e){S.msg=['e','Impor gagal: '+e.message]}render()}
+window.importTx=importTx;
+function master(){return `<div class="card"><h2>Master tanki</h2><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn s" onclick="importSeed()">Impor data awal</button><button class="btn s" onclick="importTx('primer')">Impor transaksi Primer</button><button class="btn s" onclick="importTx('sekunder')">Impor transaksi Sekunder</button><button class="btn s" onclick="importTx('other')">Impor transaksi Other Fuel</button></div><p class="mu">Ubah jenis BBM tanki di sini (mis. B50 → B100). Input baru memakai pengaturan ini; data lama tidak berubah.</p><div class="tw"><table><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th class="n">Kapasitas (KL)</th><th>BBM</th><th>Aktif</th></tr>
  ${S.tanks.sort((a,b)=>a.kat.localeCompare(b.kat)||a.id.localeCompare(b.id)).map(t=>`<tr><td><b>${esc(t.id)}</b></td><td>${esc(t.nama||'')}</td><td>${KAT[t.kat]||''}</td><td class="n"><input style="width:80px" type="number" data-m="${esc(t.id)}" data-f="kapasitas" value="${t.kapasitas??''}"></td><td><select data-m="${esc(t.id)}" data-f="bbm">${['B50','B100','Pertamax','Dexlite','Solar'].map(b=>`<option ${t.bbm==b?'selected':''}>${b}</option>`).join('')}</select></td><td><input type="checkbox" style="width:auto" data-m="${esc(t.id)}" data-f="aktif" ${t.aktif!==false?'checked':''}></td></tr>`).join('')}</table></div></div>`}
 function render(){nav();const v=$('#v');if(!S.db){v.innerHTML='<div class="card" style="max-width:380px;margin:40px auto"><h2>Masuk</h2>'+(S.msg?'<div class="msg e">'+esc(S.msg[1])+'</div>':'')+'<div class="f" style="grid-template-columns:1fr"><div><label>Email</label><input id="em" type="email" autocomplete="username"></div><div><label>Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==\'Enter\')doLogin()"></div></div><button class="btn" onclick="doLogin()">Masuk</button></div>';return}
  v.innerHTML={dash,input,log,master}[S.tab]();bind()}
 function bind(){const v=$('#v'),on=(s,ev,f)=>{const e=v.querySelector(s);if(e)e.addEventListener(ev,f)};
  on('#kat','change',e=>{S.kat=e.target.value;render()});on('#mon','change',e=>{S.month=e.target.value;render()});
+ if(S.tab=='log'){const g=(i,f)=>on('#'+i,'change',e=>{f(e.target.value);if(i=='hk')HF.tank='';render();if(HF.loaded||i!='hk')loadHist()});g('hk',x=>{HF.kat=x});g('hm',x=>{HF.m=x});g('ht',x=>{HF.tank=x});
+  on('#hq','input',e=>{HF.q=e.target.value;histTable()});on('#hgo','click',loadHist);on('#hcsv','click',csv);histTable();if(!HF.loaded&&!HF.loading)loadHist()}
  if(S.tab=='input'){const keep=()=>{Object.assign(S.draft,{tgl:$('#tgl').value,tank:$('#tank').value,shift:$('#shift').value,bbm:$('#bbm').value,awal:$('#awal').value,akhir:$('#akhir').value,fm:$('#fm').value})};
   ['tgl','tank','shift'].forEach(i=>on('#'+i,'change',()=>{keep();if(i=='tank'){const t=S.tanks.find(x=>x.id==S.draft.tank);if(t)S.draft.bbm=t.bbm}render()}));on('#bbm','change',keep);on('#fm','input',keep);
   on('#awal','input',()=>{keep();upd()});on('#akhir','input',()=>{keep();upd()});
@@ -121,7 +153,7 @@ onAuthStateChanged(auth,async u=>{unsubs.forEach(f=>f());unsubs=[];S.db=null;S.u
  if(!role){S.msg=['e',rerr?'Gagal membaca peran ('+rerr+'). Cek Firestore Rules sudah dipublish.':'Akun ini belum punya peran. ID dokumen di koleksi users harus sama persis dengan UID: '+u.uid];render();return}
  S.admin=role=='admin';S.uid=u.uid;S.db=adapter;S.tab='dash';
  $('#who').innerHTML=esc(u.email)+' ('+(S.admin?'Admin':'Fuelman')+') <button class="btn s" onclick="doLogout()">Keluar</button>';
- const busy=()=>document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)&&S.tab=='input';
+ const busy=()=>document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)&&(S.tab=='input'||S.tab=='log');
  unsubs.push(adapter.collection('tanks').onSnapshot(s=>{S.tanks=s.docs.map(d=>({id:d.id,...d.data()}));if(!busy())render()},()=>{}));
  unsubs.push(adapter.collection('hist').onSnapshot(s=>{S.hist={};s.docs.forEach(d=>S.hist[d.id]=d.data().d||{});if(!busy())render()},()=>{}));
  unsubs.push(adapter.collection('entries').orderBy('tgl','desc').limit(1500).onSnapshot(s=>{S.entries=s.docs.map(d=>d.data());if(!busy())render()},()=>{}));

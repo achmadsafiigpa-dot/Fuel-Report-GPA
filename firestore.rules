@@ -6,6 +6,7 @@ service cloud.firestore {
     match /users/{u} { allow read: if request.auth != null && request.auth.uid == u; }
     match /tanks/{t} { allow read: if ok(); allow write: if ok() && role() == 'admin'; }
     match /hist/{h} { allow read: if ok(); allow write: if ok() && role() == 'admin'; }
+    match /tx/{t} { allow read: if ok(); allow write: if ok() && role() == 'admin'; }
     match /entries/{e} {
       allow read: if ok();
       allow create, update: if ok() && (role() == 'admin' || role() == 'fuelman');
