@@ -1,23 +1,10 @@
-<script type="module">
-  // Import the functions you need from the SDKs you need
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-  import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
-  // TODO: Add SDKs for Firebase products that you want to use
-  // https://firebase.google.com/docs/web/setup#available-libraries
-
-  // Your web app's Firebase configuration
-  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-  const firebaseConfig = {
-    apiKey: "AIzaSyADxq1_6-Gc0lYatKeO5X7-p83lpQ0RDGM",
-    authDomain: "fuel-report-gpa.firebaseapp.com",
-    projectId: "fuel-report-gpa",
-    storageBucket: "fuel-report-gpa.firebasestorage.app",
-    messagingSenderId: "457719598127",
-    appId: "1:457719598127:web:5512b60eb490043b818ada",
-    measurementId: "G-XSMFDSYPPR"
-  };
-
-  // Initialize Firebase
-  const app = initializeApp(firebaseConfig);
-  const analytics = getAnalytics(app);
-</script>
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyADxq1_6-Gc0lYatKeO5X7-p83lpQ0RDGM",
+  authDomain: "fuel-report-gpa.firebaseapp.com",
+  projectId: "fuel-report-gpa",
+  storageBucket: "fuel-report-gpa.firebasestorage.app",
+  messagingSenderId: "457719598127",
+  appId: "1:457719598127:web:5512b60eb490043b818ada",
+  measurementId: "G-XSMFDSYPPR"
+};
