@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fuel Report</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⛽</text></svg>">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1c2430;--mu:#6b7686;--ln:#e2e6ec;--ac:#0f6b5c;--ac2:#e8f3f1;--wn:#b4531a;--bad:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10151b;--card:#181f27;--tx:#e8ecf1;--mu:#93a0b0;--ln:#2a3340;--ac:#4cc3ad;--ac2:#16302c;--wn:#f0a066;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10151b;--card:#181f27;--tx:#e8ecf1;--mu:#93a0b0;--ln:#2a3340;--ac:#4cc3ad;--ac2:#16302c;--wn:#f0a066;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--ln)}
+h1{font-size:18px;margin:0;color:var(--ac)}h2{font-size:16px;margin:0 0 10px}
+nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}nav button{border:0;background:none;color:var(--mu);padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:var(--ac2);color:var(--ac);font-weight:600}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi b{display:block;font-size:22px}.kpi span,.mu{color:var(--mu);font-size:13px}
+label{display:block;font-size:13px;color:var(--mu);margin-bottom:3px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+input:focus,select:focus{outline:2px solid var(--ac);outline-offset:-1px}
+.f{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:12px}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.s{background:none;color:var(--ac);border:1px solid var(--ln);padding:6px 10px;font-weight:500}
+.btn:disabled{opacity:.5}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--ln);text-align:left;white-space:nowrap}th{color:var(--mu);font-weight:500;font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--ac2);color:var(--ac);font-size:12px}
+.bar{height:8px;border-radius:4px;background:var(--ln);overflow:hidden;min-width:70px}.bar i{display:block;height:100%;background:var(--ac)}
+.msg{padding:10px 12px;border-radius:8px;margin:10px 0;background:var(--ac2)}.msg.e{background:none;border:1px solid var(--bad);color:var(--bad)}.msg.w{background:none;border:1px solid var(--wn);color:var(--wn)}
+.ln{display:grid;gap:8px;grid-template-columns:1.2fr .8fr 1.2fr 1.2fr auto;margin-bottom:8px;align-items:end}
+@media(max-width:640px){.ln{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<header><h1>⛽ Fuel Report</h1><nav id="nav"></nav><span class="mu" id="who"></span></header>
+<main id="v"><div class="card">Memuat…</div></main>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import{getFirestore,collection,doc,setDoc,getDoc,onSnapshot,query,orderBy,limit,writeBatch}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const $=s=>document.querySelector(s),fmt=n=>Math.round(+n||0).toLocaleString('id-ID'),fk=n=>(+n||0).toLocaleString('id-ID',{maximumFractionDigits:1});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KAT={primer:'Primer (tetap)',sekunder:'Sekunder (mobile)',other:'Other Fuel'};
+const S={tab:'dash',tanks:[],entries:[],hist:{},admin:false,uid:null,db:null,kat:'primer',month:new Date().toISOString().slice(0,7),lines:[{}],msg:null,draft:{}};
+const today=()=>new Date().toLocaleDateString('sv');
+function nav(){const t=[['dash','Dashboard'],['input','Input Shift'],['log','Riwayat']];if(S.admin)t.push(['master','Master Tanki']);
+ $('#nav').innerHTML=t.map(([k,l])=>`<button class="${S.tab==k?'on':''}" data-t="${k}">${l}</button>`).join('');
+ $('#nav').onclick=e=>{if(e.target.dataset.t){S.tab=e.target.dataset.t;S.msg=null;render()}}}
+// agregat: riwayat bulanan (hasil impor Excel) + input baru di aplikasi
+function agg(){const r={};const add=(k,t,m,i,o)=>{const x=((r[k]??={})[t]??={});(x[m]??=[0,0]);x[m][0]+=i;x[m][1]+=o};
+ for(const k of ['primer','sekunder'])for(const[t,ms]of Object.entries(S.hist[k]||{}))for(const[m,v]of Object.entries(ms))add(k,t,m,v[0],v[1]);
+ for(const[t,ms]of Object.entries(S.hist.other||{}))for(const[m,v]of Object.entries(ms))add('other',t,m,v[0],v[1]);
+ for(const e of S.entries)add(e.kat,e.tank,e.tgl.slice(0,7),0,e.liter||0);return r}
+function dash(){const A=agg(),a=A[S.kat]||{},ms=new Set();Object.values(a).forEach(x=>Object.keys(x).forEach(m=>ms.add(m)));
+ const mlist=[...ms].sort(),tot=m=>Object.values(a).reduce((s,x)=>s+(x[m]?x[m][1]:0),0),mx=Math.max(1,...mlist.map(tot));
+ const cur=Object.entries(a).map(([t,x])=>({t,i:x[S.month]?.[0]||0,o:x[S.month]?.[1]||0,all:Object.values(x).reduce((s,v)=>s+v[0]-v[1],0)})).filter(r=>r.i||r.o).sort((p,q)=>q.o-p.o);
+ const tk=c=>S.tanks.find(x=>x.id==c)||{};
+ const sumO=cur.reduce((s,r)=>s+r.o,0),sumI=cur.reduce((s,r)=>s+r.i,0);
+ return `<div class="card"><div class="f" style="max-width:520px"><div><label>Kategori</label><select id="kat">${Object.entries(KAT).map(([k,l])=>`<option value="${k}" ${k==S.kat?'selected':''}>${l}</option>`).join('')}</select></div>
+ <div><label>Bulan</label><select id="mon">${[...new Set([...mlist,S.month])].sort().reverse().map(m=>`<option ${m==S.month?'selected':''}>${m}</option>`).join('')}</select></div></div>
+ <div class="grid"><div class="kpi"><span>Pemakaian (OUT) bulan ini</span><b>${fmt(sumO)} L</b></div><div class="kpi"><span>Penerimaan (IN)</span><b>${fmt(sumI)} L</b></div><div class="kpi"><span>Tanki aktif</span><b>${cur.length}</b></div><div class="kpi"><span>Rata-rata per hari</span><b>${fmt(sumO/30)} L</b></div></div></div>
+ <div class="card"><h2>Pemakaian bulanan – ${KAT[S.kat]} (liter)</h2><div class="tw"><svg viewBox="0 0 ${mlist.length*54+20} 170" style="min-width:${mlist.length*54}px;width:100%;height:170px">${mlist.map((m,i)=>{const h=tot(m)/mx*120;return `<rect x="${i*54+14}" y="${140-h}" width="36" height="${h}" rx="4" fill="var(--ac)" opacity="${m==S.month?1:.55}"/><text x="${i*54+32}" y="158" text-anchor="middle" font-size="11" fill="var(--mu)">${m.slice(2)}</text><text x="${i*54+32}" y="${134-h}" text-anchor="middle" font-size="10" fill="var(--mu)">${fk(tot(m)/1000)}k</text>`}).join('')}</svg></div></div>
+ <div class="card"><h2>Rincian per tanki – ${S.month}</h2><div class="tw"><table><tr><th>Kode</th><th>Nama</th><th>BBM</th><th class="n">IN (L)</th><th class="n">OUT (L)</th>${S.kat=='primer'?'<th class="n">Stok (L)</th><th>Isi tanki</th>':''}</tr>
+ ${cur.map(r=>{const t=tk(r.t),cap=(t.kapasitas||0)*1000,pc=cap?Math.max(0,Math.min(100,r.all/cap*100)):0;return `<tr><td><b>${esc(r.t)}</b></td><td>${esc(t.nama||'')}</td><td><span class="tag">${esc(t.bbm||'')}</span></td><td class="n">${fmt(r.i)}</td><td class="n">${fmt(r.o)}</td>${S.kat=='primer'?`<td class="n">${fmt(r.all)}</td><td>${cap?`<div class="bar"><i style="width:${pc}%"></i></div>`:'<span class="mu">–</span>'}</td>`:''}</tr>`}).join('')||'<tr><td colspan="7" class="mu">Belum ada data bulan ini.</td></tr>'}</table></div>
+ <p class="mu">Stok primer = total IN − OUT sejak stok awal 1 Jan 2026 (sama dengan perhitungan di Excel).</p></div>`}
+function lastAkhir(tank,tgl,shift){const l=S.entries.filter(e=>e.tank==tank&&(e.tgl<tgl||(e.tgl==tgl&&e.shift<shift))).sort((a,b)=>(a.tgl+a.shift).localeCompare(b.tgl+b.shift));return l.length?l[l.length-1].akhir:null}
+function input(){const d=S.draft,ts=S.tanks.filter(t=>t.aktif!==false&&t.kat!='other'||t.kat=='other'&&t.aktif!==false),t=S.tanks.find(x=>x.id==d.tank);
+ const prev=d.tank?lastAkhir(d.tank,d.tgl||today(),+d.shift||1):null,tot=(+d.akhir||0)-(+d.awal||0),sl=S.lines.reduce((s,l)=>s+(+l.liter||0),0);
+ return `<div class="card"><h2>Input data per hari per tanki</h2>${S.msg?`<div class="msg ${S.msg[0]}">${esc(S.msg[1])}</div>`:''}
+ <div class="f"><div><label>Tanggal</label><input type="date" id="tgl" value="${d.tgl||today()}"></div>
+ <div><label>Tanki</label><select id="tank"><option value="">– pilih –</option>${['primer','sekunder','other'].map(k=>`<optgroup label="${KAT[k]}">${ts.filter(x=>x.kat==k).map(x=>`<option value="${esc(x.id)}" ${x.id==d.tank?'selected':''}>${esc(x.id)} – ${esc(x.nama||'')}</option>`).join('')}</optgroup>`).join('')}</select></div>
+ <div><label>Shift</label><select id="shift"><option value="1" ${d.shift!=2?'selected':''}>Shift 1 (siang)</option><option value="2" ${d.shift==2?'selected':''}>Shift 2 (malam)</option></select></div>
+ <div><label>Jenis BBM</label><select id="bbm">${['B50','B100','Pertamax','Dexlite','Solar'].map(b=>`<option ${(d.bbm||t?.bbm||'B50')==b?'selected':''}>${b}</option>`).join('')}</select></div></div>
+ <div class="f"><div><label>Totalisator awal shift ${prev!=null?`<span class="tag" id="pv" style="cursor:pointer">pakai ${fmt(prev)}</span>`:''}</label><input type="number" step="0.1" inputmode="decimal" id="awal" value="${d.awal??''}"></div>
+ <div><label>Totalisator akhir shift</label><input type="number" step="0.1" inputmode="decimal" id="akhir" value="${d.akhir??''}"></div>
+ <div><label>Total pengeluaran shift (L)</label><input id="tot" value="${fk(tot)}" readonly></div>
+ <div><label>Fuelman</label><input id="fm" value="${esc(d.fm||'')}" placeholder="Nama fuelman"></div></div>
+ <h2 style="margin-top:8px">Transaksi pengisian</h2><p class="mu" style="margin-top:-6px">Isi nomor Yonyou <b>atau</b> kode MT (permintaan material) di setiap baris.</p>
+ ${S.lines.map((l,i)=>`<div class="ln"><div><label>Unit / penerima</label><input data-i="${i}" data-k="unit" value="${esc(l.unit||'')}"></div><div><label>Liter</label><input type="number" inputmode="decimal" data-i="${i}" data-k="liter" value="${l.liter??''}"></div><div><label>No Yonyou</label><input data-i="${i}" data-k="yy" placeholder="IA.2026.12.00001" value="${esc(l.yy||'')}"></div><div><label>Kode MT</label><input data-i="${i}" data-k="mt" placeholder="MT-…" value="${esc(l.mt||'')}"></div><button class="btn s" data-del="${i}">✕</button></div>`).join('')}
+ <button class="btn s" id="add">+ Tambah baris</button>
+ <div class="msg ${Math.abs(tot-sl)>1&&sl?'w':''}" style="margin-top:12px">Totalisator: <b>${fk(tot)} L</b> · Jumlah transaksi: <b>${fk(sl)} L</b> · Selisih: <b>${fk(tot-sl)} L</b></div>
+ <button class="btn" id="save">Simpan data shift</button></div>`}
+function log(){const rows=[...S.entries].sort((a,b)=>(b.tgl+b.shift).localeCompare(a.tgl+a.shift)).slice(0,200);
+ return `<div class="card"><h2>Riwayat input terbaru</h2><div class="tw"><table><tr><th>Tanggal</th><th>Shift</th><th>Tanki</th><th>BBM</th><th class="n">Awal</th><th class="n">Akhir</th><th class="n">Liter</th><th>Yonyou / MT</th><th>Fuelman</th></tr>
+ ${rows.map(e=>`<tr><td>${e.tgl}</td><td>${e.shift}</td><td><b>${esc(e.tank)}</b></td><td><span class="tag">${esc(e.bbm)}</span></td><td class="n">${fk(e.awal)}</td><td class="n">${fk(e.akhir)}</td><td class="n">${fk(e.liter)}</td><td>${(e.lines||[]).map(l=>esc(l.yy||l.mt)).join(', ')}</td><td>${esc(e.fm||'')}</td></tr>`).join('')||'<tr><td colspan="9" class="mu">Belum ada input.</td></tr>'}</table></div></div>`}
+function master(){return `<div class="card"><h2>Master tanki</h2><button class="btn s" onclick="importSeed()" style="float:right">Impor data awal</button><p class="mu">Ubah jenis BBM tanki di sini (mis. B50 → B100). Input baru memakai pengaturan ini; data lama tidak berubah.</p><div class="tw"><table><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th class="n">Kapasitas (KL)</th><th>BBM</th><th>Aktif</th></tr>
+ ${S.tanks.sort((a,b)=>a.kat.localeCompare(b.kat)||a.id.localeCompare(b.id)).map(t=>`<tr><td><b>${esc(t.id)}</b></td><td>${esc(t.nama||'')}</td><td>${KAT[t.kat]||''}</td><td class="n"><input style="width:80px" type="number" data-m="${esc(t.id)}" data-f="kapasitas" value="${t.kapasitas??''}"></td><td><select data-m="${esc(t.id)}" data-f="bbm">${['B50','B100','Pertamax','Dexlite','Solar'].map(b=>`<option ${t.bbm==b?'selected':''}>${b}</option>`).join('')}</select></td><td><input type="checkbox" style="width:auto" data-m="${esc(t.id)}" data-f="aktif" ${t.aktif!==false?'checked':''}></td></tr>`).join('')}</table></div></div>`}
+function render(){nav();const v=$('#v');if(!S.db){v.innerHTML='<div class="card" style="max-width:380px;margin:40px auto"><h2>Masuk</h2>'+(S.msg?'<div class="msg e">'+esc(S.msg[1])+'</div>':'')+'<div class="f" style="grid-template-columns:1fr"><div><label>Email</label><input id="em" type="email" autocomplete="username"></div><div><label>Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==\'Enter\')doLogin()"></div></div><button class="btn" onclick="doLogin()">Masuk</button></div>';return}
+ v.innerHTML={dash,input,log,master}[S.tab]();bind()}
+function bind(){const v=$('#v'),on=(s,ev,f)=>{const e=v.querySelector(s);if(e)e.addEventListener(ev,f)};
+ on('#kat','change',e=>{S.kat=e.target.value;render()});on('#mon','change',e=>{S.month=e.target.value;render()});
+ if(S.tab=='input'){const keep=()=>{Object.assign(S.draft,{tgl:$('#tgl').value,tank:$('#tank').value,shift:$('#shift').value,bbm:$('#bbm').value,awal:$('#awal').value,akhir:$('#akhir').value,fm:$('#fm').value})};
+  ['tgl','tank','shift'].forEach(i=>on('#'+i,'change',()=>{keep();if(i=='tank'){const t=S.tanks.find(x=>x.id==S.draft.tank);if(t)S.draft.bbm=t.bbm}render()}));on('#bbm','change',keep);on('#fm','input',keep);
+  on('#awal','input',()=>{keep();upd()});on('#akhir','input',()=>{keep();upd()});
+  on('#pv','click',()=>{keep();S.draft.awal=lastAkhir(S.draft.tank,S.draft.tgl||today(),+S.draft.shift||1);render()});
+  v.querySelectorAll('[data-k]').forEach(el=>el.addEventListener('input',()=>{S.lines[el.dataset.i][el.dataset.k]=el.value;upd()}));
+  v.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{keep();S.lines.splice(b.dataset.del,1);if(!S.lines.length)S.lines=[{}];render()});
+  on('#add','click',()=>{keep();S.lines.push({});render()});on('#save','click',save)}
+ v.querySelectorAll('[data-m]').forEach(el=>el.addEventListener('change',()=>{const t=S.tanks.find(x=>x.id==el.dataset.m),f=el.dataset.f;t[f]=el.type=='checkbox'?el.checked:f=='kapasitas'?+el.value:el.value;S.db.collection('tanks').doc(t.id).set(t)}))}
+function upd(){const tot=(+$('#akhir').value||0)-(+$('#awal').value||0),sl=S.lines.reduce((s,l)=>s+(+l.liter||0),0);$('#tot').value=fk(tot);const m=$('.msg:last-of-type');if(m){m.className='msg '+(Math.abs(tot-sl)>1&&sl?'w':'');m.innerHTML=`Totalisator: <b>${fk(tot)} L</b> · Jumlah transaksi: <b>${fk(sl)} L</b> · Selisih: <b>${fk(tot-sl)} L</b>`}}
+async function save(){const d=S.draft,t=S.tanks.find(x=>x.id==d.tank),err=m=>{S.msg=['e',m];render();scrollTo(0,0)};
+ if(!t)return err('Pilih tanki terlebih dahulu.');if(d.awal===''||d.akhir===''||d.awal==null||d.akhir==null)return err('Totalisator awal dan akhir shift wajib diisi.');
+ if(+d.akhir<+d.awal)return err('Totalisator akhir tidak boleh lebih kecil dari totalisator awal.');
+ const lines=S.lines.filter(l=>l.unit||l.liter||l.yy||l.mt);if(!lines.length)return err('Isi minimal satu transaksi.');
+ if(lines.some(l=>!(l.yy||'').trim()&&!(l.mt||'').trim()))return err('Setiap transaksi wajib punya No Yonyou atau Kode MT.');
+ const tgl=d.tgl||today(),shift=+d.shift||1,id=`${tgl}_${t.id}_${shift}`,e={tgl,shift,tank:t.id,kat:t.kat,bbm:d.bbm||t.bbm||'B50',awal:+d.awal,akhir:+d.akhir,liter:+d.akhir-+d.awal,fm:d.fm||'',uid:S.uid,lines:lines.map(l=>({unit:l.unit||'',liter:+l.liter||0,yy:(l.yy||'').trim(),mt:(l.mt||'').trim()})),ts:Date.now()};
+ try{await S.db.collection('entries').doc(id).set(e);S.msg=['',`Tersimpan: ${t.id}, ${tgl}, shift ${shift}.`];S.lines=[{}];S.draft={tgl,shift:shift==1?2:1,tank:t.id,bbm:e.bbm,awal:e.akhir,fm:e.fm};render()}catch(x){err('Gagal menyimpan: '+(x.message||x.code))}}
+const FIREBASE_CONFIG={apiKey:"ISI_API_KEY",authDomain:"PROJECT_ID.firebaseapp.com",projectId:"PROJECT_ID",storageBucket:"PROJECT_ID.appspot.com",messagingSenderId:"ISI",appId:"ISI"};
+const app=initializeApp(FIREBASE_CONFIG),auth=getAuth(app),fs=getFirestore(app);
+const adapter={collection:p=>({doc:id=>({set:d=>setDoc(doc(fs,p,id),d)}),orderBy:(f,d)=>({limit:n=>({onSnapshot:(a,b)=>onSnapshot(query(collection(fs,p),orderBy(f,d),limit(n)),a,b)})}),onSnapshot:(a,b)=>onSnapshot(collection(fs,p),a,b)})};
+let unsubs=[];
+window.doLogin=async()=>{try{await signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value)}catch(e){S.msg=['e','Login gagal: email/password salah atau akun belum terdaftar.'];render()}};
+window.doLogout=()=>signOut(auth);
+async function importSeed(){if(!confirm('Impor data awal (tanki + riwayat bulanan)? Data dengan ID sama akan ditimpa.'))return;
+ try{const s=await (await fetch('seed.json')).json(),b=writeBatch(fs);Object.entries(s.tanks).forEach(([k,v])=>b.set(doc(fs,'tanks',k),v));Object.entries(s.hist).forEach(([k,v])=>b.set(doc(fs,'hist',k),{d:v}));await b.commit();S.msg=['','Data awal berhasil diimpor.']}catch(e){S.msg=['e','Impor gagal: '+e.message]}render()}
+window.importSeed=importSeed;
+onAuthStateChanged(auth,async u=>{unsubs.forEach(f=>f());unsubs=[];S.db=null;S.uid=null;S.admin=false;$('#who').innerHTML='';
+ if(!u){render();return}
+ let role='';try{role=(await getDoc(doc(fs,'users',u.uid))).data()?.role||''}catch{}
+ if(!role){S.msg=['e','Akun ini belum diberi peran. Minta admin menambahkan dokumen users/'+u.uid+' (role: admin atau fuelman).'];render();return}
+ S.admin=role=='admin';S.uid=u.uid;S.db=adapter;S.tab='dash';
+ $('#who').innerHTML=esc(u.email)+' ('+(S.admin?'Admin':'Fuelman')+') <button class="btn s" onclick="doLogout()">Keluar</button>';
+ const busy=()=>document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)&&S.tab=='input';
+ unsubs.push(adapter.collection('tanks').onSnapshot(s=>{S.tanks=s.docs.map(d=>({id:d.id,...d.data()}));if(!busy())render()},()=>{}));
+ unsubs.push(adapter.collection('hist').onSnapshot(s=>{S.hist={};s.docs.forEach(d=>S.hist[d.id]=d.data().d||{});if(!busy())render()},()=>{}));
+ unsubs.push(adapter.collection('entries').orderBy('tgl','desc').limit(1500).onSnapshot(s=>{S.entries=s.docs.map(d=>d.data());if(!busy())render()},()=>{}));
+ render()});
+render();
+</script></body></html>
