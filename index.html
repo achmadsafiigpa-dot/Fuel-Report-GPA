@@ -106,7 +106,7 @@ async function save(){const d=S.draft,t=S.tanks.find(x=>x.id==d.tank),err=m=>{S.
  if(lines.some(l=>!(l.yy||'').trim()&&!(l.mt||'').trim()))return err('Setiap transaksi wajib punya No Yonyou atau Kode MT.');
  const tgl=d.tgl||today(),shift=+d.shift||1,id=`${tgl}_${t.id}_${shift}`,e={tgl,shift,tank:t.id,kat:t.kat,bbm:d.bbm||t.bbm||'B50',awal:+d.awal,akhir:+d.akhir,liter:+d.akhir-+d.awal,fm:d.fm||'',uid:S.uid,lines:lines.map(l=>({unit:l.unit||'',liter:+l.liter||0,yy:(l.yy||'').trim(),mt:(l.mt||'').trim()})),ts:Date.now()};
  try{await S.db.collection('entries').doc(id).set(e);S.msg=['',`Tersimpan: ${t.id}, ${tgl}, shift ${shift}.`];S.lines=[{}];S.draft={tgl,shift:shift==1?2:1,tank:t.id,bbm:e.bbm,awal:e.akhir,fm:e.fm};render()}catch(x){err('Gagal menyimpan: '+(x.message||x.code))}}
-const FIREBASE_CONFIG={apiKey:"ISI_API_KEY",authDomain:"PROJECT_ID.firebaseapp.com",projectId:"PROJECT_ID",storageBucket:"PROJECT_ID.appspot.com",messagingSenderId:"ISI",appId:"ISI"};
+const FIREBASE_CONFIG={apiKey:"AIzaSyADxq1_6-Gc0lYatKeO5X7-p83lpQ0RDGM",authDomain:"fuel-report-gpa.firebaseapp.com",projectId:"fuel-report-gpa",storageBucket:"fuel-report-gpa.firebasestorage.app",messagingSenderId:"457719598127",appId:"1:457719598127:web:5512b60eb490043b818ada"};
 const app=initializeApp(FIREBASE_CONFIG),auth=getAuth(app),fs=getFirestore(app);
 const adapter={collection:p=>({doc:id=>({set:d=>setDoc(doc(fs,p,id),d)}),orderBy:(f,d)=>({limit:n=>({onSnapshot:(a,b)=>onSnapshot(query(collection(fs,p),orderBy(f,d),limit(n)),a,b)})}),onSnapshot:(a,b)=>onSnapshot(collection(fs,p),a,b)})};
 let unsubs=[];
