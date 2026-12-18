@@ -110,15 +110,15 @@ const FIREBASE_CONFIG={apiKey:"ISI_API_KEY",authDomain:"PROJECT_ID.firebaseapp.c
 const app=initializeApp(FIREBASE_CONFIG),auth=getAuth(app),fs=getFirestore(app);
 const adapter={collection:p=>({doc:id=>({set:d=>setDoc(doc(fs,p,id),d)}),orderBy:(f,d)=>({limit:n=>({onSnapshot:(a,b)=>onSnapshot(query(collection(fs,p),orderBy(f,d),limit(n)),a,b)})}),onSnapshot:(a,b)=>onSnapshot(collection(fs,p),a,b)})};
 let unsubs=[];
-window.doLogin=async()=>{try{await signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value)}catch(e){S.msg=['e','Login gagal: email/password salah atau akun belum terdaftar.'];render()}};
+window.doLogin=async()=>{try{await signInWithEmailAndPassword(auth,$('#em').value.trim(),$('#pw').value)}catch(e){S.msg=['e','Login gagal ('+(e.code||e.message)+'). '+({'auth/invalid-credential':'Email atau password salah.','auth/invalid-api-key':'API key di FIREBASE_CONFIG belum benar.','auth/configuration-not-found':'Email/Password belum diaktifkan di Authentication → Sign-in method.','auth/operation-not-allowed':'Email/Password belum diaktifkan di Authentication → Sign-in method.','auth/unauthorized-domain':'Domain ini belum ada di Authentication → Settings → Authorized domains.','auth/network-request-failed':'Koneksi ke Firebase gagal.'}[e.code]||'')];render()}};
 window.doLogout=()=>signOut(auth);
 async function importSeed(){if(!confirm('Impor data awal (tanki + riwayat bulanan)? Data dengan ID sama akan ditimpa.'))return;
  try{const s=await (await fetch('seed.json')).json(),b=writeBatch(fs);Object.entries(s.tanks).forEach(([k,v])=>b.set(doc(fs,'tanks',k),v));Object.entries(s.hist).forEach(([k,v])=>b.set(doc(fs,'hist',k),{d:v}));await b.commit();S.msg=['','Data awal berhasil diimpor.']}catch(e){S.msg=['e','Impor gagal: '+e.message]}render()}
 window.importSeed=importSeed;
 onAuthStateChanged(auth,async u=>{unsubs.forEach(f=>f());unsubs=[];S.db=null;S.uid=null;S.admin=false;$('#who').innerHTML='';
  if(!u){render();return}
- let role='';try{role=(await getDoc(doc(fs,'users',u.uid))).data()?.role||''}catch{}
- if(!role){S.msg=['e','Akun ini belum diberi peran. Minta admin menambahkan dokumen users/'+u.uid+' (role: admin atau fuelman).'];render();return}
+ let role='';let rerr='';try{role=(await getDoc(doc(fs,'users',u.uid))).data()?.role||''}catch(e){rerr=e.code||e.message}
+ if(!role){S.msg=['e',rerr?'Gagal membaca peran ('+rerr+'). Cek Firestore Rules sudah dipublish.':'Akun ini belum punya peran. ID dokumen di koleksi users harus sama persis dengan UID: '+u.uid];render();return}
  S.admin=role=='admin';S.uid=u.uid;S.db=adapter;S.tab='dash';
  $('#who').innerHTML=esc(u.email)+' ('+(S.admin?'Admin':'Fuelman')+') <button class="btn s" onclick="doLogout()">Keluar</button>';
  const busy=()=>document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)&&S.tab=='input';
